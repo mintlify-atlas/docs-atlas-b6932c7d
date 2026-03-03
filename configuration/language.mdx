@@ -1,0 +1,222 @@
+---
+title: Language Preferences
+description: Configure language detection and set your preferred language
+icon: language
+---
+
+## Overview
+
+Knowledge Tooltip supports both English and Arabic. You can configure the extension to automatically detect the language of selected text or set a specific language preference.
+
+## Language Options
+
+The extension offers three language modes:
+
+1. **Auto-detect** (Default): Automatically identifies whether selected text is English or Arabic
+2. **English**: Always fetch content in English, regardless of the selected text
+3. **Arabic (العربية)**: Always fetch content in Arabic
+
+## Setting Your Language Preference
+
+<Steps>
+  <Step title="Open the extension popup">
+    Click the Knowledge Tooltip icon in your browser toolbar
+  </Step>
+  
+  <Step title="Find the Language Preference section">
+    The language dropdown is in the second settings section
+  </Step>
+  
+  <Step title="Select your preferred language">
+    Choose from:
+    - Auto-detect
+    - English
+    - العربية (Arabic)
+  </Step>
+  
+  <Step title="Changes apply immediately">
+    The setting saves automatically and applies to all tabs
+  </Step>
+</Steps>
+
+## How Language Detection Works
+
+When you select **Auto-detect**, the extension uses Arabic Unicode character detection:
+
+```javascript
+// Detect if text contains Arabic characters
+function containsArabic(text) {
+  const arabicRegex = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
+  return arabicRegex.test(text);
+}
+
+// Detect language of selected text
+function detectLanguage(text) {
+  if (preferredLanguage !== 'auto') {
+    return preferredLanguage;
+  }
+  return containsArabic(text) ? 'ar' : 'en';
+}
+```
+
+This regex checks for characters in the Arabic Unicode ranges:
+- `\u0600-\u06FF`: Arabic
+- `\u0750-\u077F`: Arabic Supplement
+- `\u08A0-\u08FF`: Arabic Extended-A
+
+<Info>
+Language detection happens instantly when you select text, before the tooltip is displayed.
+</Info>
+
+## Storage and Sync
+
+Your language preference is stored in `chrome.storage.sync` and synced across devices:
+
+```javascript
+// Load language preference
+const result = await chrome.storage.sync.get(['enabled', 'language']);
+const language = result.language || 'auto';
+
+// Save language preference
+languageSelect.addEventListener('change', async (e) => {
+  const language = e.target.value;
+  
+  await chrome.storage.sync.set({ language });
+  
+  // Notify all tabs about the change
+  const tabs = await chrome.tabs.query({});
+  tabs.forEach(tab => {
+    chrome.tabs.sendMessage(tab.id, {
+      action: 'changeLanguage',
+      language
+    }).catch(() => {});
+  });
+});
+```
+
+## Impact on Content
+
+The selected language affects:
+
+### Wikipedia Summaries
+
+Content is fetched from the appropriate Wikipedia domain:
+- **English**: `en.wikipedia.org`
+- **Arabic**: `ar.wikipedia.org`
+
+```javascript
+const wikiDomain = language === 'ar' ? 'ar.wikipedia.org' : 'en.wikipedia.org';
+const url = `https://${wikiDomain}/api/rest_v1/page/summary/${encodeURIComponent(term)}`;
+```
+
+### Wiktionary Definitions
+
+Definitions come from language-specific Wiktionary sites:
+
+```javascript
+const wikiDomain = language === 'ar' ? 'ar.wiktionary.org' : 'en.wiktionary.org';
+const url = `https://${wikiDomain}/api/rest_v1/page/definition/${encodeURIComponent(term)}`;
+```
+
+### Wikidata Facts
+
+Fact labels are translated based on your language preference:
+
+```javascript
+const propertyMap = {
+  P31: language === 'ar' ? 'النوع' : 'Instance of',
+  P569: language === 'ar' ? 'تاريخ الميلاد' : 'Born',
+  P570: language === 'ar' ? 'تاريخ الوفاة' : 'Died',
+  P27: language === 'ar' ? 'الجنسية' : 'Country',
+  // ... more properties
+};
+```
+
+### AI Responses
+
+OpenAI is instructed to respond in your preferred language:
+
+```javascript
+const lang = currentLanguage === 'ar' ? 'Arabic' : 'English';
+const systemContent = `You are a helpful assistant that explains topics in simple, plain language. Respond in ${lang}.`;
+```
+
+## UI Adaptation
+
+### Right-to-Left (RTL) Layout
+
+When Arabic is detected or selected, the tooltip automatically switches to RTL layout:
+
+```javascript
+if (language === 'ar') {
+  tooltip.setAttribute('dir', 'rtl');
+  tooltip.classList.add('rtl');
+}
+```
+
+### Translated Labels
+
+All UI elements are displayed in the detected language:
+
+```javascript
+const TABS = [
+  { id: 'summary', label: 'Summary', labelAr: 'ملخص' },
+  { id: 'define', label: 'Define', labelAr: 'تعريف' },
+  { id: 'facts', label: 'Facts', labelAr: 'حقائق' },
+  { id: 'ai', label: 'AI', labelAr: 'ذكاء' },
+  { id: 'translate', label: 'Translate', labelAr: 'ترجمة' }
+];
+
+// Render tab label
+label.textContent = language === 'ar' ? tab.labelAr : tab.label;
+```
+
+<Note>
+Changing the language preference clears the content cache to ensure fresh data is fetched in the new language.
+</Note>
+
+## Cache Handling
+
+When you change the language setting, the extension clears its cache:
+
+```javascript
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.action === 'changeLanguage') {
+    preferredLanguage = message.language;
+    cache.clear(); // Clear all cached content
+  }
+});
+```
+
+This ensures that when you look up the same term again, it will be fetched in the new language.
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Use Auto-detect" icon="wand-magic-sparkles">
+    If you read content in multiple languages, keep it on Auto-detect for the best experience.
+  </Card>
+  
+  <Card title="Set a Fixed Language" icon="lock">
+    If you always want results in one language, set it explicitly to avoid unexpected switches.
+  </Card>
+  
+  <Card title="Clear Cache After Changes" icon="rotate">
+    Cache is automatically cleared, but you may need to refresh pages to see the change.
+  </Card>
+  
+  <Card title="Bilingual Content" icon="globe">
+    For pages with mixed English and Arabic, Auto-detect works best.
+  </Card>
+</CardGroup>
+
+## Translation Feature
+
+The Translate tab allows you to translate selected text between English and Arabic:
+
+- **English → Arabic**: When English text is detected
+- **Arabic → English**: When Arabic text is detected
+
+<Warning>
+The Translate tab requires an OpenAI API key to function. See the [OpenAI API Configuration](/configuration/openai-api) guide.
+</Warning>

@@ -1,0 +1,133 @@
+---
+title: Summary Tab
+description: Display Wikipedia article summaries with thumbnails and quick access to detailed information
+---
+
+The **Summary** tab is the default view when you open Knowledge Tooltip. It fetches and displays a concise Wikipedia summary of your selected term, complete with an optional thumbnail image and a link to the full article.
+
+## How It Works
+
+<Steps>
+  <Step title="Text Selection">
+    Select any text on a webpage (minimum 2 characters). The Knowledge button appears above your selection.
+  </Step>
+  
+  <Step title="Fetch Wikipedia Data">
+    When clicked, the extension sends a request to Wikipedia's REST API using the search term.
+  </Step>
+  
+  <Step title="Fallback Search">
+    If no exact match is found (404 error), the extension uses Wikipedia's OpenSearch API to find the closest matching article.
+  </Step>
+  
+  <Step title="Display Results">
+    The tooltip displays the article title, thumbnail (if available), extract text, and a "Read more" link.
+  </Step>
+</Steps>
+
+## API Endpoint Used
+
+The Summary tab uses Wikipedia's **REST API v1**:
+
+```javascript
+// Primary fetch
+`https://{lang}.wikipedia.org/api/rest_v1/page/summary/{term}`
+
+// Fallback search if 404
+`https://{lang}.wikipedia.org/w/api.php?action=opensearch&search={term}&limit=1&format=json&origin=*`
+```
+
+<Info>
+The extension automatically detects language: it uses `ar.wikipedia.org` for Arabic text and `en.wikipedia.org` for English.
+</Info>
+
+## Code Implementation
+
+From `content.js`, the main fetch logic:
+
+```javascript
+async function fetchAndShowSummary(searchTerm) {
+  const cleanedTerm = cleanSearchTerm(searchTerm, currentLanguage);
+  
+  // Check cache first
+  if (cache.has(cacheKey)) {
+    renderSummaryContent(cache.get(cacheKey), contentArea);
+    return;
+  }
+
+  // Fetch from Wikipedia
+  let response = await chrome.runtime.sendMessage({
+    action: 'fetchWikipedia',
+    term: cleanedTerm,
+    language: currentLanguage
+  });
+
+  // Fallback to search if not found
+  if (!response.success && response.error?.includes('404')) {
+    const searchResult = await searchWikipedia(cleanedTerm, currentLanguage);
+    if (searchResult) {
+      response = await chrome.runtime.sendMessage({
+        action: 'fetchWikipedia',
+        term: searchResult,
+        language: currentLanguage
+      });
+    }
+  }
+}
+```
+
+See `content.js:393-465` for the complete implementation.
+
+## What Users See
+
+The Summary tab displays:
+
+1. **Thumbnail Image** - If the Wikipedia article has a lead image
+2. **Article Title** - The official Wikipedia article title
+3. **Extract Text** - A 2-3 sentence summary (provided by Wikipedia)
+4. **Read More Link** - Opens the full Wikipedia article in a new tab
+
+<Note>
+The extension caches up to 30 results per session to minimize API calls and improve performance.
+</Note>
+
+## Language Support
+
+The Summary tab fully supports both English and Arabic:
+
+- **Automatic detection**: Uses Arabic regex pattern to detect Arabic text
+- **Manual override**: Users can set a preferred language in extension settings
+- **RTL support**: Tooltip automatically applies right-to-left layout for Arabic
+
+```javascript
+// Language detection from content.js:145-151
+function detectLanguage(text) {
+  if (preferredLanguage !== 'auto') {
+    return preferredLanguage;
+  }
+  return containsArabic(text) ? 'ar' : 'en';
+}
+```
+
+## Error Handling
+
+The Summary tab handles several error cases:
+
+<Accordion title="404 - Article Not Found">
+When Wikipedia returns a 404 error, the extension automatically performs a search query to find similar articles. If a match is found, it fetches that article instead. If no match exists, displays: "No Wikipedia article found for [term]."
+</Accordion>
+
+<Accordion title="429 - Rate Limited">
+Displays: "Too many requests. Please try again in a moment." This occurs when the user makes too many requests in a short time.
+</Accordion>
+
+<Accordion title="Network Errors">
+Displays: "Unable to connect. Please check your internet connection." when the request fails due to connectivity issues.
+</Accordion>
+
+## Data Source
+
+**Wikipedia REST API**: Free, no authentication required
+- English: https://en.wikipedia.org/api/rest_v1/
+- Arabic: https://ar.wikipedia.org/api/rest_v1/
+- Documentation: https://www.mediawiki.org/wiki/API:REST_API

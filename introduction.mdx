@@ -1,0 +1,90 @@
+---
+title: Introduction
+description: Get instant summaries, definitions, and quick facts for any highlighted text on any webpage
+---
+
+Knowledge Tooltip is a Chrome extension that transforms how you learn and explore information online. Simply highlight any text on any webpage, and get instant access to comprehensive knowledge from trusted sources like Wikipedia, Wiktionary, Wikidata, and AI-powered explanations.
+
+## What makes Knowledge Tooltip different
+
+Knowledge Tooltip brings information to you where you need it, eliminating the need to leave your current page or open new tabs. The extension provides five specialized knowledge tabs, each designed for a specific type of information:
+
+<CardGroup cols={2}>
+  <Card title="Summary" icon="book">
+    Wikipedia article summaries with thumbnails and direct links to learn more
+  </Card>
+  <Card title="Define" icon="magnifying-glass">
+    Dictionary definitions with phonetics, audio pronunciation, and etymology
+  </Card>
+  <Card title="Facts" icon="bolt">
+    Structured quick facts from Wikidata like dates, population, nationality, and more
+  </Card>
+  <Card title="AI" icon="sparkles">
+    Ask follow-up questions or get simple explanations using OpenAI (requires API key)
+  </Card>
+  <Card title="Translate" icon="language">
+    Translate between English and Arabic using AI (beta, requires API key)
+  </Card>
+  <Card title="Bilingual Support" icon="globe">
+    Full English and Arabic interface with automatic language detection
+  </Card>
+</CardGroup>
+
+## How it works
+
+The extension uses a clean, privacy-first architecture:
+
+1. **Content script** (`content.js`) runs on every page, handling text selection and building the tooltip UI
+2. **Background service worker** (`background.js`) makes all external API calls to avoid CORS issues
+3. **Popup interface** (`popup.html`, `popup.js`) manages your settings and preferences
+
+<Note>
+Your data stays private. No analytics, no tracking, no data collection. Selected text is sent directly to the relevant API (Wikipedia, OpenAI, etc.) and nowhere else.
+</Note>
+
+## Knowledge sources
+
+Knowledge Tooltip integrates with multiple trusted APIs:
+
+| Tab | Data Source | API Key Required |
+|-----|-------------|------------------|
+| Summary | Wikipedia REST API, Wikipedia Search API | No |
+| Define | Wiktionary REST API, Free Dictionary API | No |
+| Facts | Wikidata Search API, Wikidata Entity API | No |
+| AI | OpenAI Chat Completions (gpt-5-nano) | Yes |
+| Translate | OpenAI Chat Completions | Yes |
+
+<Info>
+The Summary, Define, and Facts tabs work immediately after installation. AI and Translate features require you to add your own OpenAI API key in the extension settings.
+</Info>
+
+## Quick start
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Load the extension in Chrome or any Chromium browser
+  </Card>
+  <Card title="Quickstart Guide" icon="rocket" href="/quickstart">
+    Get from installation to your first tooltip in under 2 minutes
+  </Card>
+  <Card title="Configuration" icon="gear" href="/configuration/settings">
+    Configure language preferences and OpenAI API key
+  </Card>
+  <Card title="Features" icon="stars" href="/features/summary">
+    Explore all five knowledge tabs in detail
+  </Card>
+</CardGroup>
+
+## Browser compatibility
+
+Knowledge Tooltip works on all Chromium-based browsers:
+
+- Chrome
+- Edge
+- Brave
+- Opera
+- Vivaldi
+
+<Tip>
+The extension uses Manifest V3, the latest Chrome extension standard, ensuring compatibility with current and future browser versions.
+</Tip>

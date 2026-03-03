@@ -1,0 +1,296 @@
+---
+title: 'Wikipedia API'
+description: 'Integration with Wikipedia REST API for article summaries and search'
+---
+
+## Overview
+
+The Knowledge Tooltip extension integrates with the **Wikipedia REST API** to fetch article summaries and search for matching articles. All requests are made through the background service worker to avoid CORS restrictions.
+
+<Note>
+The extension supports both English (`en.wikipedia.org`) and Arabic (`ar.wikipedia.org`) Wikipedia domains based on the user's language preference.
+</Note>
+
+## Features Using This API
+
+- **Encyclopedia Tab**: Displays Wikipedia article summaries
+- **Search Fallback**: Finds the best matching article when direct lookup fails
+- **Multi-language Support**: Automatically switches between English and Arabic Wikipedia
+
+---
+
+## Page Summary Endpoint
+
+Retrieves a summary of a Wikipedia article by title.
+
+### Endpoint
+
+```
+GET https://{domain}/api/rest_v1/page/summary/{title}
+```
+
+<ParamField path="domain" type="string" required>
+  Wikipedia domain: `en.wikipedia.org` or `ar.wikipedia.org`
+</ParamField>
+
+<ParamField path="title" type="string" required>
+  URL-encoded article title (e.g., `Albert_Einstein`, `Machine_learning`)
+</ParamField>
+
+### Implementation
+
+From `background.js:80-91`:
+
+```javascript
+async function fetchWikipediaData(term, language) {
+  const wikiDomain = language === 'ar' ? 'ar.wikipedia.org' : 'en.wikipedia.org';
+  const url = `https://${wikiDomain}/api/rest_v1/page/summary/${encodeURIComponent(term)}`;
+
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+
+  return await response.json();
+}
+```
+
+### Request Example
+
+```javascript
+chrome.runtime.sendMessage({
+  action: 'fetchWikipedia',
+  term: 'JavaScript',
+  language: 'en'
+}, (response) => {
+  if (response.success) {
+    console.log(response.data);
+  } else {
+    console.error(response.error);
+  }
+});
+```
+
+### Response Structure
+
+<ResponseField name="title" type="string">
+  Article title
+</ResponseField>
+
+<ResponseField name="extract" type="string">
+  Plain text summary of the article
+</ResponseField>
+
+<ResponseField name="extract_html" type="string">
+  HTML-formatted summary with links
+</ResponseField>
+
+<ResponseField name="thumbnail" type="object">
+  Thumbnail image information
+  <Expandable title="properties">
+    <ResponseField name="source" type="string">
+      Direct URL to the thumbnail image
+    </ResponseField>
+    <ResponseField name="width" type="number">
+      Thumbnail width in pixels
+    </ResponseField>
+    <ResponseField name="height" type="number">
+      Thumbnail height in pixels
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="originalimage" type="object">
+  Full-size image information (same structure as thumbnail)
+</ResponseField>
+
+<ResponseField name="content_urls" type="object">
+  URLs to desktop and mobile Wikipedia pages
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "title": "JavaScript",
+  "extract": "JavaScript, often abbreviated as JS, is a programming language...",
+  "extract_html": "<p><b>JavaScript</b>, often abbreviated as <b>JS</b>...",
+  "thumbnail": {
+    "source": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/99/Unofficial_JavaScript_logo_2.svg/200px-Unofficial_JavaScript_logo_2.svg.png",
+    "width": 200,
+    "height": 200
+  },
+  "content_urls": {
+    "desktop": {
+      "page": "https://en.wikipedia.org/wiki/JavaScript"
+    }
+  }
+}
+```
+
+---
+
+## OpenSearch Endpoint
+
+Searches Wikipedia and returns the best matching article title.
+
+### Endpoint
+
+```
+GET https://{domain}/w/api.php?action=opensearch&search={term}&limit=1&format=json&origin=*
+```
+
+<ParamField query="action" type="string" default="opensearch">
+  API action type
+</ParamField>
+
+<ParamField query="search" type="string" required>
+  Search query (URL-encoded)
+</ParamField>
+
+<ParamField query="limit" type="number" default="1">
+  Maximum number of results to return
+</ParamField>
+
+<ParamField query="format" type="string" default="json">
+  Response format
+</ParamField>
+
+<ParamField query="origin" type="string" default="*">
+  CORS origin header (required for cross-origin requests)
+</ParamField>
+
+### Implementation
+
+From `background.js:93-111`:
+
+```javascript
+async function searchWikipediaAPI(term, language) {
+  const wikiDomain = language === 'ar' ? 'ar.wikipedia.org' : 'en.wikipedia.org';
+  const url = `https://${wikiDomain}/w/api.php?action=opensearch&search=${encodeURIComponent(term)}&limit=1&format=json&origin=*`;
+
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+
+  const data = await response.json();
+
+  if (data[1] && data[1].length > 0) {
+    return data[1][0];
+  }
+
+  return null;
+}
+```
+
+### Response Structure
+
+OpenSearch returns a 4-element array:
+
+```javascript
+[
+  "search term",           // [0] Original search query
+  ["Article Title"],       // [1] Array of matching titles
+  ["Description"],         // [2] Array of descriptions
+  ["https://en.wikipedia.org/wiki/Article_Title"]  // [3] Array of URLs
+]
+```
+
+The extension extracts `data[1][0]` (the first matching title) or returns `null` if no matches found.
+
+### Response Example
+
+```json
+[
+  "js",
+  ["JavaScript"],
+  [""],
+  ["https://en.wikipedia.org/wiki/JavaScript"]
+]
+```
+
+---
+
+## Error Handling
+
+<Warning>
+All Wikipedia API calls include HTTP status code checking and return standardized error messages.
+</Warning>
+
+### Error Flow
+
+From `background.js:17-26`:
+
+```javascript
+function toErrMsg(error) {
+  return (error instanceof Error ? error.message : String(error)) || 'Unknown error';
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.action === 'fetchWikipedia') {
+    fetchWikipediaData(message.term, message.language)
+      .then(data => sendResponse({ success: true, data }))
+      .catch(error => sendResponse({ success: false, error: toErrMsg(error) }));
+    return true;
+  }
+});
+```
+
+### Common Error Codes
+
+| Status Code | Meaning | Handling |
+|-------------|---------|----------|
+| `404` | Article not found | Falls back to search API |
+| `301/302` | Redirect | Follow redirect automatically |
+| `500` | Server error | Display error message to user |
+| `429` | Rate limited | Retry with exponential backoff |
+
+---
+
+## Usage in Content Script
+
+The content script communicates with the background worker using Chrome's messaging API:
+
+```javascript
+// Fetch article summary
+chrome.runtime.sendMessage({
+  action: 'fetchWikipedia',
+  term: selectedText,
+  language: currentLanguage
+}, (response) => {
+  if (response.success) {
+    displayWikipediaSummary(response.data);
+  } else {
+    // Fall back to search
+    chrome.runtime.sendMessage({
+      action: 'searchWikipedia',
+      term: selectedText,
+      language: currentLanguage
+    }, (searchResponse) => {
+      if (searchResponse.success && searchResponse.result) {
+        // Retry with matched title
+      }
+    });
+  }
+});
+```
+
+---
+
+## Rate Limits
+
+<Note>
+Wikipedia's REST API has generous rate limits for reasonable use:
+- **200 requests/second** for anonymous users
+- No authentication required
+- Consider implementing client-side caching for repeated lookups
+</Note>
+
+## Related Resources
+
+- [Wikipedia REST API Documentation](https://en.wikipedia.org/api/rest_v1/)
+- [MediaWiki OpenSearch API](https://www.mediawiki.org/wiki/API:Opensearch)
+- [API Etiquette](https://meta.wikimedia.org/wiki/User-Agent_policy)

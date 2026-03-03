@@ -1,0 +1,341 @@
+---
+title: 'Wiktionary API'
+description: 'Integration with Wiktionary REST API for dictionary definitions'
+---
+
+## Overview
+
+The Knowledge Tooltip extension integrates with the **Wiktionary REST API** to fetch detailed word definitions, etymologies, and usage examples. This powers the Dictionary tab in the tooltip.
+
+<Note>
+Wiktionary provides linguistic information including parts of speech, definitions, etymologies, and usage notes. The extension supports both English and Arabic Wiktionary.
+</Note>
+
+## Features Using This API
+
+- **Dictionary Tab**: Displays word definitions and linguistic information
+- **Multi-language Support**: Switches between `en.wiktionary.org` and `ar.wiktionary.org`
+- **Etymology & Usage**: Shows word origins and example sentences
+
+---
+
+## Definition Endpoint
+
+Retrieves dictionary definitions for a word or term.
+
+### Endpoint
+
+```
+GET https://{domain}/api/rest_v1/page/definition/{term}
+```
+
+<ParamField path="domain" type="string" required>
+  Wiktionary domain: `en.wiktionary.org` or `ar.wiktionary.org`
+</ParamField>
+
+<ParamField path="term" type="string" required>
+  URL-encoded word or term to look up (e.g., `ephemeral`, `serendipity`)
+</ParamField>
+
+### Implementation
+
+From `background.js:113-125`:
+
+```javascript
+async function fetchWiktionaryData(term, language) {
+  const wikiDomain = language === 'ar' ? 'ar.wiktionary.org' : 'en.wiktionary.org';
+  const url = `https://${wikiDomain}/api/rest_v1/page/definition/${encodeURIComponent(term)}`;
+
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+
+  return await response.json();
+}
+```
+
+### Request Example
+
+```javascript
+chrome.runtime.sendMessage({
+  action: 'fetchWiktionary',
+  term: 'ephemeral',
+  language: 'en'
+}, (response) => {
+  if (response.success) {
+    console.log(response.data);
+  } else {
+    console.error(response.error);
+  }
+});
+```
+
+### Response Structure
+
+The API returns definitions organized by language and part of speech.
+
+<ResponseField name="{language_code}" type="array">
+  Array of definition groups for each language the word appears in
+  <Expandable title="properties">
+    <ResponseField name="language" type="string">
+      Full language name (e.g., "English", "Latin")
+    </ResponseField>
+    <ResponseField name="partOfSpeech" type="string">
+      Grammatical category (e.g., "noun", "verb", "adjective")
+    </ResponseField>
+    <ResponseField name="definitions" type="array">
+      Array of definition objects
+      <Expandable title="definition object">
+        <ResponseField name="definition" type="string">
+          HTML-formatted definition text
+        </ResponseField>
+        <ResponseField name="parsedExamples" type="array">
+          Array of usage example objects
+        </ResponseField>
+        <ResponseField name="examples" type="array">
+          Raw example text (alternative format)
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "en": [
+    {
+      "language": "English",
+      "partOfSpeech": "adjective",
+      "definitions": [
+        {
+          "definition": "Lasting for a short period of time.",
+          "parsedExamples": [
+            {
+              "example": "The <b>ephemeral</b> nature of fashion trends."
+            }
+          ]
+        },
+        {
+          "definition": "Existing for only one day, as with certain plants or insects."
+        }
+      ]
+    },
+    {
+      "language": "English",
+      "partOfSpeech": "noun",
+      "definitions": [
+        {
+          "definition": "Something which lasts for a short period of time."
+        }
+      ]
+    }
+  ]
+}
+```
+
+---
+
+## Multi-Language Definitions
+
+<Note>
+Wiktionary entries often include definitions for the same word in multiple languages. For example, "chat" has entries in English, French, and other languages.
+</Note>
+
+### Example Multi-Language Response
+
+Looking up "chat" in English Wiktionary:
+
+```json
+{
+  "en": [
+    {
+      "language": "English",
+      "partOfSpeech": "noun",
+      "definitions": [
+        {
+          "definition": "Informal conversation."
+        }
+      ]
+    },
+    {
+      "language": "English",
+      "partOfSpeech": "verb",
+      "definitions": [
+        {
+          "definition": "To be engaged in informal conversation."
+        }
+      ]
+    }
+  ],
+  "fr": [
+    {
+      "language": "French",
+      "partOfSpeech": "noun",
+      "definitions": [
+        {
+          "definition": "cat"
+        }
+      ]
+    }
+  ]
+}
+```
+
+---
+
+## Parts of Speech
+
+Wiktionary categorizes definitions by grammatical function:
+
+| Part of Speech | Description | Example |
+|----------------|-------------|----------|
+| `noun` | Person, place, thing, or idea | "The **book** is on the table" |
+| `verb` | Action or state of being | "She **runs** every morning" |
+| `adjective` | Describes a noun | "The **blue** sky" |
+| `adverb` | Describes a verb, adjective, or other adverb | "He ran **quickly**" |
+| `pronoun` | Replaces a noun | "**She** went home" |
+| `preposition` | Shows relationship between words | "The cat is **under** the table" |
+| `conjunction` | Connects words or clauses | "Tea **and** coffee" |
+| `interjection` | Expressive exclamation | "**Wow**! That's amazing" |
+
+---
+
+## Error Handling
+
+<Warning>
+Wiktionary may return 404 for words not in its database, especially for proper nouns, neologisms, or highly technical terms.
+</Warning>
+
+### Error Flow
+
+From `background.js:36-40`:
+
+```javascript
+if (message.action === 'fetchWiktionary') {
+  fetchWiktionaryData(message.term, message.language)
+    .then(data => sendResponse({ success: true, data }))
+    .catch(error => sendResponse({ success: false, error: toErrMsg(error) }));
+  return true;
+}
+```
+
+### Common Error Scenarios
+
+| Status Code | Reason | Solution |
+|-------------|--------|----------|
+| `404` | Word not found in Wiktionary | Display "No definition found" message |
+| `400` | Invalid term format | Validate input before sending |
+| `500` | Wiktionary server error | Retry or show error state |
+
+### Fallback Strategy
+
+The extension may implement a fallback to the Free Dictionary API when Wiktionary returns no results:
+
+```javascript
+// From background.js:127-139 (Free Dictionary API fallback)
+async function fetchFreeDictionaryData(term, language) {
+  const langCode = language === 'ar' ? 'ar' : 'en';
+  const url = `https://api.dictionaryapi.dev/api/v2/entries/${langCode}/${encodeURIComponent(term)}`;
+
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+
+  return await response.json();
+}
+```
+
+<Note>
+The Free Dictionary API provides phonetics, audio pronunciations, and additional definition sources when Wiktionary data is unavailable.
+</Note>
+
+---
+
+## Usage in Content Script
+
+Example implementation for displaying Wiktionary definitions:
+
+```javascript
+// Fetch Wiktionary definitions
+chrome.runtime.sendMessage({
+  action: 'fetchWiktionary',
+  term: selectedWord,
+  language: 'en'
+}, (response) => {
+  if (response.success && response.data) {
+    const definitions = response.data;
+    
+    // Process each language section
+    for (const langCode in definitions) {
+      const langSections = definitions[langCode];
+      
+      langSections.forEach(section => {
+        console.log(`${section.partOfSpeech}:`);
+        section.definitions.forEach(def => {
+          console.log(`  - ${def.definition}`);
+        });
+      });
+    }
+  } else {
+    // Fallback to Free Dictionary API
+    chrome.runtime.sendMessage({
+      action: 'fetchFreeDictionary',
+      term: selectedWord,
+      language: 'en'
+    });
+  }
+});
+```
+
+---
+
+## Rate Limits
+
+<Note>
+Wiktionary REST API rate limits:
+- **200 requests/second** for anonymous users
+- No authentication required
+- Same infrastructure as Wikipedia REST API
+</Note>
+
+### Best Practices
+
+1. **Cache results**: Store definitions locally to avoid repeat requests
+2. **Debounce requests**: Wait for user to finish typing before fetching
+3. **User-Agent header**: Identify your extension (handled automatically by Chrome)
+
+---
+
+## Data Processing
+
+Wiktionary definitions often include HTML markup. Process carefully:
+
+```javascript
+// Strip HTML tags for plain text display
+function stripHTML(html) {
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html;
+  return tmp.textContent || tmp.innerText || '';
+}
+
+// Or preserve formatting for rich display
+function renderDefinition(htmlDefinition) {
+  const container = document.createElement('div');
+  container.innerHTML = htmlDefinition;
+  return container;
+}
+```
+
+---
+
+## Related Resources
+
+- [Wiktionary REST API Documentation](https://en.wiktionary.org/api/rest_v1/)
+- [Wiktionary Content License](https://en.wiktionary.org/wiki/Wiktionary:Copyrights)
+- [Free Dictionary API](https://dictionaryapi.dev/) (fallback source)

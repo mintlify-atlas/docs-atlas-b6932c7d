@@ -1,0 +1,220 @@
+---
+title: "Caching System"
+description: "Understand how the extension caches API responses to improve performance and reduce API calls"
+---
+
+## Overview
+
+The caching system stores API responses in memory to provide instant access when users revisit tabs or search terms. It uses a simple Map-based cache with automatic eviction to prevent unbounded memory growth.
+
+## Cache Structure
+
+The cache is initialized as a JavaScript Map at the module level:
+
+```javascript content.js:12
+let cache = new Map(); // key: `${lang}:${term}:${tab}`
+```
+
+**Cache Key Format:**
+```
+{language}:{searchTerm}:{tabId}
+```
+
+Examples:
+- `en:Albert Einstein:summary`
+- `ar:الفيزياء:define`
+- `en:JavaScript:facts`
+
+<Info>
+The cache is cleared when the user changes their preferred language setting, ensuring language-specific results are always accurate.
+</Info>
+
+## Cache Configuration
+
+The cache has a fixed size limit:
+
+```javascript content.js:22
+const CACHE_SIZE = 30;
+```
+
+**Why 30 entries?**
+- Balances memory usage with performance
+- Covers typical browsing session needs
+- Each entry contains JSON data (usually 1-5KB)
+- Total memory footprint: ~30-150KB
+
+## Cache Key Generation
+
+The `getCacheKey()` function creates consistent keys:
+
+```javascript content.js:171-173
+function getCacheKey(term, tab) {
+  return `${currentLanguage}:${term}:${tab}`;
+}
+```
+
+**Includes:**
+- `currentLanguage` - Ensures language-specific content
+- `term` - The cleaned search term
+- `tab` - Tab ID to separate different content types
+
+<Note>
+The search term should be cleaned with `cleanSearchTerm()` before generating cache keys to ensure consistent matching.
+</Note>
+
+## Reading from Cache
+
+The `getFromCache()` function retrieves cached data:
+
+```javascript content.js:175-177
+function getFromCache(term, tab) {
+  return cache.get(getCacheKey(term, tab));
+}
+```
+
+**Usage Example:**
+```javascript
+const cleanedTerm = cleanSearchTerm(currentSearchTerm, currentLanguage);
+const cached = getFromCache(cleanedTerm, 'summary');
+
+if (cached) {
+  // Use cached data immediately
+  renderSummaryContent(cached, contentArea);
+  return;
+}
+
+// Otherwise, fetch from API
+fetchSummaryData(cleanedTerm);
+```
+
+## Writing to Cache
+
+The `setCache()` function stores data with automatic eviction:
+
+```javascript content.js:179-185
+function setCache(term, tab, data) {
+  if (cache.size >= CACHE_SIZE) {
+    const firstKey = cache.keys().next().value;
+    cache.delete(firstKey);
+  }
+  cache.set(getCacheKey(term, tab), data);
+}
+```
+
+**Eviction Strategy:**
+- **FIFO (First In, First Out)** - Oldest entry is removed first
+- **Trigger:** When cache reaches `CACHE_SIZE` limit
+- **Deletion:** Removes one entry to make room for new data
+
+<Info>
+The FIFO strategy is simple and predictable. For most users, 30 entries is sufficient to cache recent searches without sophisticated LRU (Least Recently Used) logic.
+</Info>
+
+## Cache Integration
+
+Every tab that fetches data follows this pattern:
+
+```javascript
+// Example: fetchSummaryData
+const cleanedTerm = cleanSearchTerm(searchTerm, currentLanguage);
+const cacheKey = getCacheKey(cleanedTerm, 'summary');
+
+// 1. Check cache first
+if (cache.has(cacheKey)) {
+  const contentArea = createTooltipShell(currentLanguage);
+  renderSummaryContent(cache.get(cacheKey), contentArea);
+  return;
+}
+
+// 2. Fetch from API
+const response = await chrome.runtime.sendMessage({
+  action: 'fetchWikipedia',
+  term: cleanedTerm,
+  language: currentLanguage
+});
+
+// 3. Store in cache
+if (response.success) {
+  setCache(cleanedTerm, 'summary', response.data);
+}
+```
+
+## Cache Invalidation
+
+The cache is cleared in two scenarios:
+
+### 1. Language Change
+
+```javascript content.js:66-69
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.action === 'changeLanguage') {
+    preferredLanguage = message.language;
+    cache.clear();
+  }
+});
+```
+
+### 2. Manual Re-translation
+
+```javascript content.js:1102-1106
+retranslateBtn.addEventListener('click', () => {
+  const cleanedTerm = cleanSearchTerm(currentSearchTerm, currentLanguage);
+  cache.delete(getCacheKey(cleanedTerm, 'translate'));
+  loadTranslateTab(contentArea);
+});
+```
+
+<Note>
+The Summary, Define, and Facts tabs never invalidate their cache unless the language changes, as Wikipedia/Wikidata content is relatively stable.
+</Note>
+
+## Cache Performance
+
+**Benefits:**
+- **Instant tab switching** - No loading spinners for cached tabs
+- **Reduced API calls** - Fewer requests to Wikipedia/Wiktionary/OpenAI
+- **Lower latency** - No network round-trip for cached data
+- **Better UX** - Smooth, responsive interface
+
+**Trade-offs:**
+- **Memory usage** - ~30-150KB per browsing session
+- **Stale data** - Cache persists until page refresh or language change
+- **No persistence** - Cache is lost when page reloads
+
+## Cache Lifecycle
+
+```mermaid
+graph TD
+    A[User selects text] --> B{Check cache}
+    B -->|Hit| C[Render instantly]
+    B -->|Miss| D[Show loading]
+    D --> E[Fetch from API]
+    E --> F[Store in cache]
+    F --> G{Cache full?}
+    G -->|Yes| H[Evict oldest entry]
+    G -->|No| I[Add to cache]
+    H --> I
+    I --> C
+```
+
+## Debugging Cache Issues
+
+To inspect the cache during development:
+
+```javascript
+// In browser console (while on a page with the extension active)
+console.log(cache);
+
+// Check cache size
+console.log(cache.size);
+
+// View all cache keys
+console.log([...cache.keys()]);
+
+// Clear cache manually
+cache.clear();
+```
+
+<Info>
+The cache is scoped to the content script instance, so each browser tab maintains its own independent cache.
+</Info>
