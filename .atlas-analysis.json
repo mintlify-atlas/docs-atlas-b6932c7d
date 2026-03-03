@@ -1,0 +1,111 @@
+{
+  "projectType": "frontend",
+  "projectName": "Knowledge Tooltip",
+  "projectDescription": "A Chrome extension that provides instant summaries, definitions, facts, AI explanations, and translations for highlighted text.",
+  "theme": "palm",
+  "primaryColor": "#3366cc",
+  "lightColor": "#5c8dff",
+  "darkColor": "#2952a3",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Features",
+            "pages": [
+              "features/summary",
+              "features/definitions",
+              "features/facts",
+              "features/ai-explanations",
+              "features/translations"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/settings",
+              "configuration/language",
+              "configuration/openai-api"
+            ]
+          },
+          {
+            "group": "Architecture",
+            "pages": [
+              "architecture/overview",
+              "architecture/content-script",
+              "architecture/background-worker",
+              "architecture/message-passing"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "APIs",
+            "pages": [
+              "api/wikipedia",
+              "api/wiktionary",
+              "api/wikidata",
+              "api/openai"
+            ]
+          },
+          {
+            "group": "Components",
+            "pages": [
+              "api/tooltip-ui",
+              "api/tab-system",
+              "api/caching"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Contributing",
+        "groups": [
+          {
+            "group": "Development",
+            "pages": [
+              "contributing/setup",
+              "contributing/structure",
+              "contributing/guidelines"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Wikipedia article summaries with thumbnails and links",
+    "Dictionary definitions with phonetics and audio pronunciation",
+    "Structured facts from Wikidata (dates, population, etc.)",
+    "AI-powered explanations via OpenAI GPT",
+    "Bilingual English/Arabic translation",
+    "Automatic language detection",
+    "Floating tooltip UI with tabbed interface",
+    "Works on all Chromium browsers"
+  ],
+  "publicApiSurface": [
+    "chrome.runtime.sendMessage - Message passing API",
+    "fetchWikipedia - Wikipedia REST API integration",
+    "fetchWiktionary - Wiktionary definitions API",
+    "searchWikidata - Wikidata entity search",
+    "fetchWikidataEntity - Wikidata entity details",
+    "callOpenAI - OpenAI Chat Completions API",
+    "createTooltipShell - Tooltip UI creation",
+    "switchTab - Tab navigation system",
+    "detectLanguage - Language detection utility",
+    "chrome.storage.sync - User preferences storage",
+    "chrome.storage.local - API key storage"
+  ]
+}
